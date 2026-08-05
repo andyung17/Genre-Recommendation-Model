@@ -1,89 +1,224 @@
 import pandas as pd
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-from sklearn.preprocessing import StandardScaler, MinMaxScaler
-import datetime
+import numpy as np
+from sklearn.feature_extraction import DictVectorizer
+from sklearn.decomposition import TruncatedSVD
+from sklearn.neighbors import NearestNeighbors
+from datetime import datetime
+import ast
 
-# import data
-data = {
-}
-df = pd.DataFrame(data)
+df = pd.read_csv("data/games.csv")
 
-vectorizer = TfidfVectorizer()
-vector_matrix = vectorizer.fit_transform(df['features'])
+# feature list used: appid, name, release_date, price, windows, linux, tags, pct_pos_total, num_reviews_total
+# release_date bins: [any, new, <5yrs, 10+yrs]
+# price bins: [0-10, 10-20, 20-30, 30+]
+# windows/linux: binary
+# pct_pos_total bins: [<50, 50-69, 70-79, 80-94, 95+]
 
-similarity_matrix = cosine_similarity(vector_matrix)
+def parse_tags(x):
+    if isinstance(x, dict):
+        return x
+    if isinstance(x, str):
+        try:
+            parsed = ast.literal_eval(x)
+            return parsed if isinstance(parsed, dict) else {}
+        except (ValueError, SyntaxError):
+            return {}
+    return {}
 
+def has_any_tag(tag_dict, selected_tags):
+    return any(tag in tag_dict for tag in selected_tags)
 
-# -------------------------------------------
-# rows
-# appid	name	release_date	required_age	price	dlc_count	detailed_description	about_the_game	short_description	reviews	header_image	website	support_url	support_email	windows	mac	linux	metacritic_score	metacritic_url	achievements	recommendations	notes	supported_languages	full_audio_languages	packages	developers	publishers	categories	genres	screenshots	movies	user_score	score_rank	positive	negative	estimated_owners	average_playtime_forever	average_playtime_2weeks	median_playtime_forever	median_playtime_2weeks	discount	peak_ccu	tags	pct_pos_total	num_reviews_total	pct_pos_recent	num_reviews_recent
+def has_min_tag_count(tag_dict, selected_tags, min_count=4):
+    matches = sum(1 for tag in selected_tags if tag in tag_dict)
+    return matches >= min_count
 
-# feature list 
-# release_date, price, windows, linux, tags, pct_pos_total, num_reviews_total => (appid, name)
-
-# release date 
-# [any, New releases, < 5 years, 10 + years]
-
-# price
-# [0-10, 10-20, 20-30, 30+]
-
-# windows
-# binary: [0,1]
-
-# linux
-# binary: [0,1]
-
-# tags
-# [.....]
-
-# pct_pos_total
-# [< 50, 50-69, 70-79, 80-94, 95+]
-# -------------------------------------------
-
-# last date for file
-newest_date = datetime.datetime(2025, 3, 31)
 def categorize_release_date(release_date, newest_date=datetime(2025, 3, 31)):
     if pd.isna(release_date):
-        return "unknown"
-    
+        return 4
     delta_days = (newest_date - release_date).days
-    
     if delta_days <= 365:
-        return 0 # "new_release"
+        return 0  # new_release
     elif delta_days <= (365 * 5):
-        return 1 # "mid_age"
+        return 1  # mid_age
     else:
-        return 2 #"legacy"
+        return 2  # legacy
 
-# cost category
 def categorize_cost(price):
     if pd.isna(price):
-        return "unknown"
-    
+        return 4
     if price <= 10:
-        return 0 # "cheap"
+        return 0  # cheap
     elif price <= 20:
-        return 1 # "indie"
+        return 1  # indie
     elif price <= 30:
-        return 2 # "AA"
-    elif price >= 30:
-        return 3 # "AAA"
-    
-# review reception
+        return 2  # AA
+    else:
+        return 3  # AAA
+
 def categorize_review_reception(pct_pos_total):
     if pd.isna(pct_pos_total):
-        return "unknown"
-    
+        return -1
     if pct_pos_total <= 50:
-        return 0 # "negative"
+        return 0  # negative
     elif pct_pos_total <= 69:
-        return 1 # "mixed"
+        return 1  # mixed
     elif pct_pos_total <= 79:
-        return 2 # "mostly positive"
+        return 2  # mostly positive
     elif pct_pos_total <= 94:
-        return 3 # "very positive"
-    elif pct_pos_total >= 95:
-        return 4 # "overwhelmingly positive"
+        return 3  # very positive
+    else:
+        return 4  # overwhelmingly positive
 
-binary_features = df[['windows', 'linux']].values
+def apply_filters(df, min_release_bin=None, max_price=None, min_review_bin=None,
+                   require_windows=False, require_linux=False):
+    filtered = df.copy()
+
+    if min_release_bin is not None:
+        filtered = filtered[filtered['release_bin'] >= min_release_bin]
+
+    if max_price is not None and max_price < 30: # only filter if max_price is less than 30
+        filtered = filtered[filtered['price'] <= max_price]
+
+    if min_review_bin is not None:
+        filtered = filtered[filtered['review_bin'] >= min_review_bin]
+    if require_windows:
+        filtered = filtered[filtered['windows'] == 1]
+    if require_linux:
+        filtered = filtered[filtered['linux'] == 1]
+
+    return filtered
+
+def get_query_idx(meta, appid=None, name=None):
+    if appid is not None:
+        matches = meta[meta['appid'] == appid]
+    elif name is not None:
+        matches = meta[meta['name'] == name]
+    else:
+        raise ValueError("Provide either appid or name")
+    if matches.empty:
+        raise ValueError(f"No game found for appid={appid}, name={name}")
+    return matches.index[0]
+
+def build_query_vector(min_release_bin, min_price, min_review_bin,
+                        require_windows, require_linux, selected_tags,
+                        dv, svd):
+    release_val = min_release_bin if min_release_bin is not None else 1
+    cost_val = categorize_cost(min_price) if min_price is not None else 1
+    review_val = min_review_bin if min_review_bin is not None else 2
+    windows_val = 1 if require_windows else 0
+    linux_val = 1 if require_linux else 0
+
+    numeric_part = np.array([release_val, cost_val, review_val, windows_val, linux_val])
+
+    synthetic_tag_dict = {tag: 1 for tag in (selected_tags or [])}
+    tag_vec = dv.transform([synthetic_tag_dict])
+    tag_reduced_vec = svd.transform(tag_vec)
+
+    return np.hstack([numeric_part, tag_reduced_vec[0]])
+
+
+# Cleaning up features
+newest_date = datetime(2025, 3, 31)
+df['release_date'] = pd.to_datetime(df['release_date'], errors='coerce')
+
+df = df[['appid', 'name', 'release_date', 'price', 'windows', 'linux',
+         'tags', 'pct_pos_total', 'num_reviews_total']]
+
+df['tags'] = df['tags'].apply(parse_tags)
+df['release_bin'] = df['release_date'].apply(categorize_release_date)
+df['cost_bin'] = df['price'].apply(categorize_cost)
+df['review_bin'] = df['pct_pos_total'].apply(categorize_review_reception)
+
+meta = df[['appid', 'name']].reset_index(drop=True)
+
+dv = DictVectorizer(sparse=True)
+tag_matrix = dv.fit_transform(df['tags'])
+svd = TruncatedSVD(n_components=30, random_state=42)
+tag_reduced = svd.fit_transform(tag_matrix)
+
+numeric_array = df[['release_bin', 'cost_bin', 'review_bin', 'windows', 'linux']].to_numpy(dtype=np.float64)
+final_features = np.hstack([numeric_array, tag_reduced])
+
+nn = NearestNeighbors(algorithm='auto')
+nn.fit(final_features)
+
+
+# based on a game, find similar games
+def recommend_similar_to_game(appid, min_release_bin=None, max_price=None,
+                               min_review_bin=None, require_windows=False,
+                               require_linux=False, selected_tags=None, top_n=5):
+    query_idx = get_query_idx(meta, appid=appid)
+    distances, indices = nn.kneighbors(final_features[query_idx].reshape(1, -1), n_neighbors=200)
+
+    candidate_appids = meta.iloc[indices[0][1:]]['appid']
+    candidates_df = df[df['appid'].isin(candidate_appids)]
+
+    filtered = apply_filters(
+        candidates_df,
+        min_release_bin=min_release_bin,
+        max_price=max_price,
+        min_review_bin=min_review_bin,
+        require_windows=require_windows,
+        require_linux=require_linux
+    )
+
+    if selected_tags:
+        filtered = filtered[filtered['tags'].apply(lambda d: has_any_tag(d, selected_tags))]
+
+        # filtered = filtered[filtered['tags'].apply(lambda d: has_min_tag_count(d, selected_tags, min_count=2))]
+
+    return filtered[['appid', 'name']].head(top_n)
+
+# based on tags and filters (history), find games that match the profile
+def recommend_by_profile(min_release_bin=None, max_price=None, min_review_bin=None,
+                          require_windows=False, require_linux=False,
+                          selected_tags=None, top_n=5):
+    filtered = df.copy()
+    filtered['_orig_idx'] = filtered.index
+
+    filtered = apply_filters(
+        filtered,
+        min_release_bin=min_release_bin,
+        max_price=max_price,
+        min_review_bin=min_review_bin,
+        require_windows=require_windows,
+        require_linux=require_linux
+    )
+    if selected_tags:
+        # match 4 req tags
+        filtered = filtered[filtered['tags'].apply(lambda d: has_min_tag_count(d, selected_tags, min_count=4))]
+
+    if filtered.empty:
+        return filtered[['appid', 'name']]
+
+    query_vector = build_query_vector(
+        min_release_bin, max_price, min_review_bin,
+        require_windows, require_linux, selected_tags, dv, svd
+    )
+
+    surviving_indices = filtered['_orig_idx'].values
+    surviving_features = final_features[surviving_indices]
+    distances = np.linalg.norm(surviving_features - query_vector, axis=1)
+    filtered = filtered.assign(distance=distances)
+
+    return filtered.sort_values('distance')[['appid', 'name', 'distance']].head(top_n)
+
+
+if __name__ == "__main__":
+    print(recommend_similar_to_game(
+        appid=1097150,
+        max_price=30,
+        min_review_bin=2,
+        require_windows=True,
+        require_linux=False,
+        selected_tags=["Multiplayer", "Party Game", "Battle Royale", "Family Friendly", "Massively Multiplayer"]
+    ))
+
+    print("\n--- Mode 2: profile only, no anchor game ---")
+    print(recommend_by_profile(
+        max_price=30,
+        min_review_bin=2,
+        require_windows=True,
+        require_linux=True,
+        selected_tags=["Early Access", "Multiplayer", "Co-op", "Open World", "Sandbox"]
+    ))
