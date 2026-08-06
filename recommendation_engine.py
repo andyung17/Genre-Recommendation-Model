@@ -205,15 +205,6 @@ def recommend_by_profile(min_release_bin=None, max_price=None, min_review_bin=No
 
 
 if __name__ == "__main__":
-    print(recommend_similar_to_game(
-        appid=1097150,
-        max_price=30,
-        min_review_bin=2,
-        require_windows=True,
-        require_linux=False,
-        selected_tags=["Multiplayer", "Party Game", "Battle Royale", "Family Friendly", "Massively Multiplayer"]
-    ))
-
     print("\n--- Mode 2: profile only, no anchor game ---")
     print(recommend_by_profile(
         max_price=30,
@@ -222,3 +213,11 @@ if __name__ == "__main__":
         require_linux=True,
         selected_tags=["Early Access", "Multiplayer", "Co-op", "Open World", "Sandbox"]
     ))
+    # print(recommend_similar_to_game(
+    #     appid=1097150,
+    #     max_price=30,
+    #     min_review_bin=2,
+    #     require_windows=True,
+    #     require_linux=False,
+    #     selected_tags=["Multiplayer", "Party Game", "Battle Royale", "Family Friendly", "Massively Multiplayer"]
+    # ))
