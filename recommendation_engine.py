@@ -257,15 +257,16 @@ def recommend_similar_to_game_endpoint():
     return Response(json_data, mimetype="application/json")
 
 if __name__ == "__main__":
-    print("\n--- Mode 2: profile only, no anchor game ---")
-    print(recommend_by_profile(
-        min_release_bin=0,
-        max_price=30,
-        min_review_bin=2,
-        require_windows=True,
-        require_linux=False,
-        selected_tags=["Early Access", "Multiplayer", "Co-op", "Open World", "Sandbox"]
-    ))
+    # print("\n--- Mode 2: profile only, no anchor game ---")
+    # print(recommend_by_profile(
+    #     min_release_bin=0,
+    #     max_price=30,
+    #     min_review_bin=2,
+    #     require_windows=True,
+    #     require_linux=False,
+    #     selected_tags=["Early Access", "Multiplayer", "Co-op", "Open World", "Sandbox"]
+    # ))
+    
     # print(recommend_similar_to_game(
     #     appid=1097150,
     #     max_price=30,
