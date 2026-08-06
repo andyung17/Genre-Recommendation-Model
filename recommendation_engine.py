@@ -1,11 +1,15 @@
+import json
 import pandas as pd
 import numpy as np
 from sklearn.feature_extraction import DictVectorizer
 from sklearn.decomposition import TruncatedSVD
 from sklearn.neighbors import NearestNeighbors
 from datetime import datetime
+from flask import Flask
+from flask import Response, request
 import ast
 
+app = Flask(__name__)
 df = pd.read_csv("data/games.csv")
 
 # feature list used: appid, name, release_date, price, windows, linux, tags, pct_pos_total, num_reviews_total
@@ -74,7 +78,7 @@ def apply_filters(df, min_release_bin=None, max_price=None, min_review_bin=None,
     filtered = df.copy()
 
     if min_release_bin is not None:
-        filtered = filtered[filtered['release_bin'] >= min_release_bin]
+        filtered = filtered[filtered['release_bin'] <= min_release_bin]
 
     if max_price is not None and max_price < 30: # only filter if max_price is less than 30
         filtered = filtered[filtered['price'] <= max_price]
@@ -189,7 +193,7 @@ def recommend_by_profile(min_release_bin=None, max_price=None, min_review_bin=No
         filtered = filtered[filtered['tags'].apply(lambda d: has_min_tag_count(d, selected_tags, min_count=4))]
 
     if filtered.empty:
-        return filtered[['appid', 'name']]
+        return filtered[['appid', 'name', 'distances']]
 
     query_vector = build_query_vector(
         min_release_bin, max_price, min_review_bin,
@@ -203,16 +207,66 @@ def recommend_by_profile(min_release_bin=None, max_price=None, min_review_bin=No
 
     return filtered.sort_values('distance')[['appid', 'name', 'distance']].head(top_n)
 
+def is_it_true(value):
+  return value.lower() == 'true'
+
+@app.route("/recommend_by_profile", methods=["GET"])
+def recommend_by_profile_endpoint():
+    min_release_bin = request.args.get("min_release_bin", type=int)
+    max_price = request.args.get("max_price", type=int)
+    min_review_bin = request.args.get("min_review_bin", type=int)
+    require_windows = request.args.get("require_windows", default=True, type=is_it_true)
+    require_linux = request.args.get("require_linux", default=False, type=is_it_true)
+    raw_tags = request.args.get("selected_tags", default=None, type=str)
+    selected_tags = raw_tags.split(",") if raw_tags else []
+
+    recommendations = recommend_by_profile(
+        min_release_bin=min_release_bin,
+        max_price=max_price,
+        min_review_bin=min_review_bin,
+        require_windows=require_windows,
+        require_linux=require_linux,
+        selected_tags=selected_tags
+    )
+
+    json_data = recommendations.to_json(orient="records")
+    return Response(json_data, mimetype="application/json")
+
+@app.route("/recommend_similar_to_game", methods=["GET"])
+def recommend_similar_to_game_endpoint():
+    appid = request.args.get("appid", type=int)
+    min_release_bin = request.args.get("min_release_bin", type=int)
+    max_price = request.args.get("max_price", type=int)
+    min_review_bin = request.args.get("min_review_bin", type=int)
+    require_windows = request.args.get("require_windows", default=True, type=is_it_true)
+    require_linux = request.args.get("require_linux", default=False, type=is_it_true)
+    raw_tags = request.args.get("selected_tags", default=None, type=str)
+    selected_tags = raw_tags.split(",") if raw_tags else []
+
+    recommendations = recommend_similar_to_game(
+        appid=appid,
+        min_release_bin=min_release_bin,
+        max_price=max_price,
+        min_review_bin=min_review_bin,
+        require_windows=require_windows,
+        require_linux=require_linux,
+        selected_tags=selected_tags
+    )
+
+    json_data = recommendations.to_json(orient="records")
+    return Response(json_data, mimetype="application/json")
 
 if __name__ == "__main__":
-    print("\n--- Mode 2: profile only, no anchor game ---")
-    print(recommend_by_profile(
-        max_price=30,
-        min_review_bin=2,
-        require_windows=True,
-        require_linux=True,
-        selected_tags=["Early Access", "Multiplayer", "Co-op", "Open World", "Sandbox"]
-    ))
+    # print("\n--- Mode 2: profile only, no anchor game ---")
+    # print(recommend_by_profile(
+    #     min_release_bin=0,
+    #     max_price=30,
+    #     min_review_bin=2,
+    #     require_windows=True,
+    #     require_linux=False,
+    #     selected_tags=["Early Access", "Multiplayer", "Co-op", "Open World", "Sandbox"]
+    # ))
+    
     # print(recommend_similar_to_game(
     #     appid=1097150,
     #     max_price=30,
@@ -221,3 +275,5 @@ if __name__ == "__main__":
     #     require_linux=False,
     #     selected_tags=["Multiplayer", "Party Game", "Battle Royale", "Family Friendly", "Massively Multiplayer"]
     # ))
+    app.run() 
+

@@ -2,6 +2,34 @@
 
 A data-driven game recommendation engine built using historical gaming datasets **(March, 2024)**
 
+## Setup & Installation
+
+### 1. Install Dependencies
+
+It is recommended to use a virtual environment. Install the required packages using:
+
+```bash
+python3 -m venv venv
+source venv/bin/activate  # On Windows use: venv\Scripts\activate
+pip install -r requirements.in
+```
+
+*(Note: If you use `pip-compile`, run `pip install -r requirements.txt` instead).*
+
+### 2. Launch the Server
+
+Start the Flask application by running:
+
+```bash
+python3 recommendation_engine.py
+```
+
+### 3. Access the API
+
+The server runs locally by default. You can access it at:
+
+* **Base URL:** `http://127.0.0.1:5000` or `http://localhost:5000`
+
 ## Core Functions
 
 ### 1. `recommend_similar_to_game`
@@ -39,45 +67,97 @@ recommend_by_profile(
 )
 ```
 
-## Input Format
+## API Endpoints
 
-The recommendation engine expects a JSON input structured as follows:
+### Get Recommend Similar to Game
+
+Gather game recommendations adjacent to provided game
+
+* **URL:** `/recommend_similar_to_game`
+* **Method:** `GET`
+
+#### Query Parameters
+
+* `appid` (integer, required) - The unique Steam AppID of the base game (e.g., `1097150`).
+* `min_release_bin` (integer, optional) - Minimum release date recency bucket score.
+* `max_price` (integer, optional) - Maximum price limit for recommendations.
+* `min_review_bin` (integer, optional) - Minimum review score rating bucket.
+* `require_windows` (boolean, optional) - Filter for Windows compatibility (`True`/`False`).
+* `require_linux` (boolean, optional) - Filter for Linux compatibility (`True`/`False`).
+* `selected_tags` (string, optional) - Comma-separated list of game tags to match.
+
+#### Example Request
+
+```bash
+curl -X GET "http://127.0.0" \
+  -H "Accept: application/json"
+```
+
+#### Example Response (200 OK)
 
 ```json
-{
-  "data": {
-    "app_id": 0,
-    "name": "string",
-    "max_price": 0.0,
-    "min_review": 0,
-    "require_windows": true,
-    "require_linux": false,
-    "tags": ["tag1", "tag2"]
-  }
-}
+[
+    {
+        "appid": 553850,
+        "name": "HELLDIVERS™ 2"
+    },
+    {
+        "appid": 945360,
+        "name": "Among Us"
+    },
+    {
+        "appid": 960090,
+        "name": "Bloons TD 6"
+    },
+    {
+        "appid": 1172620,
+        "name": "Sea of Thieves: 2024 Edition"
+    },
+    {
+        "appid": 1426210,
+        "name": "It Takes Two"
+    }
+]
 ```
 
-## Sample Input
+### Get Game Recommendations by Profile
 
-```python
-recommend_by_profile(
-    max_price=30,
-    min_review_bin=3,
-    require_windows=True,
-    require_linux=True,
-    selected_tags=["Multiplayer", "Party Game", "Battle Royale", "Family Friendly", "Massively Multiplayer"]
-)
+Gather game recommendations based on filters only with no need for app id
+
+* **URL:** `/recommend_by_profile`
+* **Method:** `GET`
+
+#### Query Parameters
+
+* `min_release_bin` (integer, optional) - Minimum release date recency bucket score.
+* `max_price` (integer, optional) - Maximum price limit for recommendations.
+* `min_review_bin` (integer, optional) - Minimum review score rating bucket.
+* `require_windows` (boolean, optional) - Filter for Windows compatibility (`True`/`False`).
+* `require_linux` (boolean, optional) - Filter for Linux compatibility (`True`/`False`).
+* `selected_tags` (string, optional) - Comma-separated list of game tags to match.
+
+#### Example Request
+
+```bash
+curl -X GET "http://127.0.0" \
+  -H "Accept: application/json"
 ```
 
-## Sample Output
+#### Example Response (200 OK)
 
-```
-      appid                          name
-15   553850                 HELLDIVERS™ 2
-21   945360                      Among Us
-43   960090                   Bloons TD 6
-44  1172620  Sea of Thieves: 2024 Edition
-92  1426210                  It Takes Two
+```json
+[
+    {
+        "appid": 1432860,
+        "name": "Sun Haven",
+        "distance": 1206.3195885303
+    },
+    {
+        "appid": 413150,
+        "name": "Stardew Valley",
+        "distance": 19755.6060833161
+    }
+]
 ```
 
 ## Limitations
