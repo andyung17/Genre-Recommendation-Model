@@ -2,6 +2,9 @@
 
 A data-driven game recommendation engine built using historical gaming datasets **(March, 2024)**
 
+## Setup
+
+
 ## Core Functions
 
 ### 1. `recommend_similar_to_game`
