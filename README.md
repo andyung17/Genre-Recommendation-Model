@@ -166,3 +166,8 @@ curl -X GET "http://127.0.0" \
 * **Third-party data dependency** — Metadata and tags come from the SteamSpy API; titles without native tag support are excluded from the model.
 * **Partial dataset coverage** — Covers ~89,000 titles, roughly 74% of Steam's estimated 120,000 games.
 * **Cold-start gap** — New or low-visibility games without enough reviews or SteamSpy data won't surface in recommendations, even if they'd otherwise be a good fit.
+
+## Roadmap
+* [ ] Filter weighting adjustments
+  * [ ] cheaper > expensive
+  * [ ] min_review_bin : prefer higher rated games
