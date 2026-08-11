@@ -170,5 +170,5 @@ curl -X GET "http://127.0.0" \
 
 ## Roadmap
 * [x] Filter weighting adjustments
-  * [ ] cheaper > expensive
+  * ~~[ ] cheaper > expensive~~
   * [x] min_review_bin : prefer higher rated games
