@@ -11,7 +11,9 @@ It is recommended to use a virtual environment. Install the required packages us
 ```bash
 python3 -m venv venv
 source venv/bin/activate  # On Windows use: venv\Scripts\activate
-pip install -r requirements.in
+pip install -r requirements.txt
+chmod +x setup_data.sh
+./setup_data.sh
 ```
 
 *(Note: If you use `pip-compile`, run `pip install -r requirements.txt` instead).*
