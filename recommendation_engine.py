@@ -10,10 +10,11 @@ from datetime import datetime
 from flasgger import Swagger, swag_from
 from flask import Flask
 from flask import Response, request
+from flask_cors import CORS
 import ast
 
-
 app = Flask(__name__)
+CORS(app)
 app.config['SWAGGER'] = {
     'title': 'Game Recommendation API',
     'uiversion': 3,
@@ -149,7 +150,7 @@ def build_query_vector(min_release_bin, min_price, min_review_bin,
 newest_date = datetime(2025, 3, 31)
 df['release_date'] = pd.to_datetime(df['release_date'], errors='coerce')
 
-df = df[['appid', 'name', 'release_date', 'price', 'windows', 'linux',
+df = df[['appid', 'name', 'header_image', 'metacritic_score', 'release_date', 'price', 'windows', 'linux',
          'tags', 'pct_pos_total', 'num_reviews_total']]
 
 df['tags'] = df['tags'].apply(parse_tags)
@@ -157,7 +158,7 @@ df['release_bin'] = df['release_date'].apply(categorize_release_date)
 df['cost_bin'] = df['price'].apply(categorize_cost)
 df['review_bin'] = df['pct_pos_total'].apply(categorize_review_reception)
 
-meta = df[['appid', 'name']].reset_index(drop=True)
+meta = df[['appid', 'name', 'header_image', 'metacritic_score']].reset_index(drop=True)
 
 dv = DictVectorizer(sparse=True)
 tag_matrix = dv.fit_transform(df['tags'])
@@ -214,7 +215,7 @@ def recommend_similar_to_game(appid, min_release_bin=None, max_price=None,
 
         # filtered = filtered[filtered['tags'].apply(lambda d: has_min_tag_count(d, selected_tags, min_count=2))]
 
-    return filtered[['appid', 'name']].head(top_n)
+    return filtered[['appid', 'name', 'header_image', 'metacritic_score']].head(top_n)
 
 
 # based on tags and filters (history), find games that match the profile
@@ -250,7 +251,7 @@ def recommend_by_profile(min_release_bin=None, max_price=None, min_review_bin=No
     distances = np.linalg.norm(surviving_features - query_vector, axis=1)
     filtered = filtered.assign(distance=distances)
 
-    return filtered.sort_values('distance')[['appid', 'name', 'distance']].head(top_n)
+    return filtered.sort_values('distance')[['appid', 'name', 'distance', 'header_image', 'metacritic_score']].head(top_n)
 
 def is_it_true(value):
   return value.lower() == 'true'
